@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Conferências Interior Poker</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <!-- Header -->
+  <header class="header">
+    <div class="header-left">
+      <div class="logo">
+        <svg viewBox="0 0 40 40" width="40" height="40">
+          <circle cx="20" cy="20" r="18" fill="#fff" stroke="#8B1A1A" stroke-width="2" />
+          <text x="20" y="26" text-anchor="middle" fill="#8B1A1A" font-size="16" font-weight="bold"
+            font-family="Inter">IP</text>
+        </svg>
+      </div>
+      <h1 class="header-title">Conferências Interior Poker</h1>
+    </div>
+    <div class="header-right">
+      <span class="header-date" id="headerDate"></span>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="main-content">
+    <!-- Tabs -->
+    <div class="tabs-container">
+      <div class="tabs">
+        <button class="tab active" data-tab="clube">
+          <span class="tab-icon">♠</span>
+          Transações Clubes
+        </button>
+        <button class="tab" data-tab="banco">
+          <span class="tab-icon">🏦</span>
+          Transações Bancárias
+        </button>
+        <button class="tab" data-tab="subclube">
+          <span class="tab-icon">♣</span>
+          Transações Sub-Clubes
+        </button>
+      </div>
+      <button class="btn-manage" id="btnManage">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 5v14M5 12h14" />
+        </svg>
+        Gerenciar
+      </button>
+    </div>
+
+    <!-- Grid Container -->
+    <div class="grid-wrapper">
+      <div class="grid-container" id="gridContainer">
+        <div class="loading">
+          <div class="spinner"></div>Carregando conferências...
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal Gerenciar -->
+  <div class="modal-overlay" id="modalOverlay">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Gerenciar Entidades</h2>
+        <button class="modal-close" id="modalClose">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-tabs">
+          <button class="modal-tab active" data-modal-tab="clube">Clubes</button>
+          <button class="modal-tab" data-modal-tab="banco">Bancos</button>
+          <button class="modal-tab" data-modal-tab="subclube">Sub-Clubes</button>
+        </div>
+        <div class="modal-add-form">
+          <input type="text" id="inputNome" placeholder="Nome da nova entidade..." class="input-add">
+          <button class="btn-add" id="btnAdd">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Adicionar
+          </button>
+        </div>
+        <div class="modal-list" id="modalList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Confirmação -->
+  <div class="modal-overlay" id="confirmOverlay">
+    <div class="modal modal-confirm">
+      <div class="modal-header">
+        <h2>Confirmar Remoção</h2>
+        <button class="modal-close" id="confirmClose">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p id="confirmText">Tem certeza que deseja remover este item?</p>
+        <div class="confirm-actions">
+          <button class="btn-cancel" id="btnCancel">Cancelar</button>
+          <button class="btn-confirm-delete" id="btnConfirmDelete">Remover</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // ===== SUPABASE CONFIG =====
+    const SUPABASE_URL = 'https://klnpxmzweecnieggultu.supabase.co';
+    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtsbnB4bXp3ZWVjbmllZ2d1bHR1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3MzkzOTQ3NTAsImV4cCI6MjA1NDk3MDc1MH0.GimKYh2NOv-FSd9FeecQvB3brqUi-JtrS70TOqZ7nzA';
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    // ===== STATE =====
+    let entidades = [];
+    let checklist = {};
+    let activeTab = 'clube';
+    let modalTab = 'clube';
+    let deleteTarget = null;
+    const NUM_DAYS = 30;
+
+    // ===== DATES =====
+    function getDates() {
+      const dates = [];
+      const today = new Date();
+      for (let i = 0; i < NUM_DAYS; i++) {
+        const d = new Date(today);
+        d.setDate(today.getDate() - i);
+        dates.push(fmtDate(d));
+      }
+      return dates;
+    }
+
+    function fmtDate(date) {
+      const y = date.getFullYear();
+      const m = String(date.getMonth() + 1).padStart(2, '0');
+      const d = String(date.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function fmtDateDisplay(dateStr) {
+      const [y, m, d] = dateStr.split('-');
+      return `${d}/${m}`;
+    }
+
+    function getTodayStr() { return fmtDate(new Date()); }
+    function checkKey(eid, d) { return `${eid}_${d}`; }
+
+    // ===== SUPABASE =====
+    async function fetchEntidades() {
+      const { data, error } = await sb
+        .from('conf_entidades').select('*')
+        .eq('ativo', true).order('id', { ascending: true });
+      if (error) { showToast('Erro ao carregar entidades', 'error'); return []; }
+      return data || [];
+    }
+
+    async function fetchChecklist() {
+      const dates = getDates();
+      const { data, error } = await sb
+        .from('conf_checklist').select('*')
+        .gte('data', dates[dates.length - 1]).lte('data', dates[0]);
+      if (error) { showToast('Erro ao carregar checklist', 'error'); return []; }
+      return data || [];
+    }
+
+    async function toggleCheck(eid, date, cur) {
+      const next = !cur;
+      const { error } = await sb.from('conf_checklist').upsert(
+        { entidade_id: eid, data: date, checked: next, updated_at: new Date().toISOString() },
+        { onConflict: 'entidade_id,data' }
+      );
+      if (error) { showToast('Erro ao salvar', 'error'); return cur; }
+      return next;
+    }
+
+    async function addEntidade(nome, cat) {
+      const { data, error } = await sb.from('conf_entidades')
+        .insert({ nome: nome.toUpperCase(), categoria: cat }).select().single();
+      if (error) { showToast('Erro ao adicionar', 'error'); return null; }
+      return data;
+    }
+
+    async function removeEntidade(id) {
+      const { error } = await sb.from('conf_entidades').update({ ativo: false }).eq('id', id);
+      if (error) { showToast('Erro ao remover', 'error'); return false; }
+      return true;
+    }
+
+    // ===== RENDER =====
+    const checkSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+
+    function renderGrid() {
+      const container = document.getElementById('gridContainer');
+      const dates = getDates();
+      const todayStr = getTodayStr();
+
+      const cats = {
+        clube: { label: 'TRANSAÇÕES CLUBES', items: [] },
+        banco: { label: 'TRANSAÇÕES BANCÁRIAS', items: [] },
+        subclube: { label: 'TRANSAÇÕES SUB-CLUBES', items: [] }
+      };
+
+      entidades.forEach(e => { if (cats[e.categoria]) cats[e.categoria].items.push(e); });
+
+      const cat = cats[activeTab];
+      if (!cat || cat.items.length === 0) {
+        container.innerHTML = '<div class="empty-state"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 12h6M12 9v6"/></svg><p>Nenhuma entidade nesta categoria.</p><p style="margin-top:4px;font-size:12px;opacity:0.7">Use "Gerenciar" para adicionar.</p></div>';
+        return;
+      }
+
+      let h = '<table class="conf-table"><thead><tr><th>Entidade</th>';
+      dates.forEach(d => {
+        h += `<th class="${d === todayStr ? 'today' : ''}">${fmtDateDisplay(d)}</th>`;
+      });
+      h += '</tr></thead><tbody>';
+      h += `<tr class="section-header"><td colspan="${dates.length + 1}">${cat.label}</td></tr>`;
+
+      cat.items.forEach(ent => {
+        h += `<tr><td>${ent.nome}</td>`;
+        dates.forEach(d => {
+          const k = checkKey(ent.id, d);
+          const c = checklist[k] || false;
+          h += `<td><div class="check-cell"><div class="custom-check ${c ? 'checked' : ''}" data-e="${ent.id}" data-d="${d}" data-c="${c}">${checkSvg}</div></div></td>`;
+        });
+        h += '</tr>';
+      });
+      h += '</tbody></table>';
+      container.innerHTML = h;
+
+      container.querySelectorAll('.custom-check').forEach(el => {
+        el.addEventListener('click', async function () {
+          const eid = parseInt(this.dataset.e);
+          const date = this.dataset.d;
+          const cur = this.dataset.c === 'true';
+
+          this.classList.toggle('checked', !cur);
+          this.dataset.c = String(!cur);
+
+          const next = await toggleCheck(eid, date, cur);
+          checklist[checkKey(eid, date)] = next;
+
+          if (next === cur) {
+            this.classList.toggle('checked', cur);
+            this.dataset.c = String(cur);
+          }
+        });
+      });
+    }
+
+    // ===== MODAL =====
+    function openModal() {
+      document.getElementById('modalOverlay').classList.add('active');
+      renderModalList();
+    }
+    function closeModal() {
+      document.getElementById('modalOverlay').classList.remove('active');
+    }
+
+    function renderModalList() {
+      const list = document.getElementById('modalList');
+      const items = entidades.filter(e => e.categoria === modalTab);
+
+      if (items.length === 0) {
+        list.innerHTML = '<p style="text-align:center;color:var(--text-light);padding:20px;font-size:13px;">Nenhuma entidade.</p>';
+        return;
+      }
+
+      list.innerHTML = items.map(item => `
+        <div class="modal-item">
+          <span class="modal-item-name">${item.nome}</span>
+          <button class="btn-remove" data-id="${item.id}" data-name="${item.nome}" title="Remover">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+            </svg>
+          </button>
+        </div>
+      `).join('');
+
+      list.querySelectorAll('.btn-remove').forEach(btn => {
+        btn.addEventListener('click', () => {
+          deleteTarget = { id: parseInt(btn.dataset.id), name: btn.dataset.name };
+          document.getElementById('confirmText').textContent = `Tem certeza que deseja remover "${btn.dataset.name}"?`;
+          document.getElementById('confirmOverlay').classList.add('active');
+        });
+      });
+    }
+
+    async function handleAdd() {
+      const input = document.getElementById('inputNome');
+      const nome = input.value.trim();
+      if (!nome) { showToast('Digite o nome', 'info'); input.focus(); return; }
+      if (entidades.find(e => e.nome === nome.toUpperCase() && e.categoria === modalTab)) {
+        showToast('Já existe', 'info'); return;
+      }
+      const r = await addEntidade(nome, modalTab);
+      if (r) {
+        entidades.push(r);
+        input.value = '';
+        renderModalList();
+        renderGrid();
+        showToast(`"${r.nome}" adicionado!`, 'success');
+      }
+    }
+
+    async function handleDelete() {
+      if (!deleteTarget) return;
+      const ok = await removeEntidade(deleteTarget.id);
+      if (ok) {
+        entidades = entidades.filter(e => e.id !== deleteTarget.id);
+        renderModalList();
+        renderGrid();
+        showToast(`"${deleteTarget.name}" removido`, 'success');
+      }
+      deleteTarget = null;
+      document.getElementById('confirmOverlay').classList.remove('active');
+    }
+
+    // ===== TOAST =====
+    function showToast(msg, type = 'info') {
+      const c = document.getElementById('toastContainer');
+      const t = document.createElement('div');
+      t.className = `toast ${type}`;
+      const icons = { success: '✓', error: '✕', info: 'ℹ' };
+      t.innerHTML = `<span>${icons[type] || ''}</span> ${msg}`;
+      c.appendChild(t);
+      setTimeout(() => t.remove(), 3000);
+    }
+
+    // ===== HEADER DATE =====
+    function updateHeaderDate() {
+      const now = new Date();
+      const f = now.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+      document.getElementById('headerDate').textContent = f.charAt(0).toUpperCase() + f.slice(1);
+    }
+
+    // ===== INIT =====
+    async function init() {
+      updateHeaderDate();
+      entidades = await fetchEntidades();
+      const cl = await fetchChecklist();
+      checklist = {};
+      cl.forEach(c => { checklist[checkKey(c.entidade_id, c.data)] = c.checked; });
+      renderGrid();
+
+      // Tabs
+      document.querySelectorAll('.tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+          tab.classList.add('active');
+          activeTab = tab.dataset.tab;
+          renderGrid();
+        });
+      });
+
+      // Modal tabs
+      document.querySelectorAll('.modal-tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll('.modal-tab').forEach(t => t.classList.remove('active'));
+          tab.classList.add('active');
+          modalTab = tab.dataset.modalTab;
+          renderModalList();
+        });
+      });
+
+      // Buttons
+      document.getElementById('btnManage').addEventListener('click', openModal);
+      document.getElementById('modalClose').addEventListener('click', closeModal);
+      document.getElementById('modalOverlay').addEventListener('click', e => { if (e.target === e.currentTarget) closeModal(); });
+      document.getElementById('btnAdd').addEventListener('click', handleAdd);
+      document.getElementById('inputNome').addEventListener('keypress', e => { if (e.key === 'Enter') handleAdd(); });
+      document.getElementById('btnConfirmDelete').addEventListener('click', handleDelete);
+      document.getElementById('btnCancel').addEventListener('click', () => { deleteTarget = null; document.getElementById('confirmOverlay').classList.remove('active'); });
+      document.getElementById('confirmClose').addEventListener('click', () => { deleteTarget = null; document.getElementById('confirmOverlay').classList.remove('active'); });
+      document.getElementById('confirmOverlay').addEventListener('click', e => { if (e.target === e.currentTarget) { deleteTarget = null; document.getElementById('confirmOverlay').classList.remove('active'); } });
+    }
+
+    document.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+
+</html>
